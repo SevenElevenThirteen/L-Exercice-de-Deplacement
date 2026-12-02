@@ -358,6 +358,72 @@ button, input, select {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+  align-items: center;
+}
+
+.quiz-meta-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 108px;
+  height: 26px;
+  box-sizing: border-box;
+  position: relative;
+  overflow: hidden;
+}
+
+/* Masked state: fixed uniform bubble width & mosaic overlay so width/length never leaks info */
+.quiz-badges.is-masked .quiz-meta-pill {
+  width: 108px;
+  padding: 3px 10px;
+  user-select: none;
+}
+
+.quiz-badges.is-masked .quiz-meta-pill .pill-text {
+  display: none;
+}
+
+.quiz-meta-pill .pill-mosaic {
+  display: none;
+}
+
+.quiz-badges.is-masked .quiz-meta-pill .pill-mosaic {
+  display: inline-block;
+  width: 100%;
+  height: 12px;
+  border-radius: 4px;
+  opacity: 0.55;
+  background-image:
+    repeating-linear-gradient(
+      90deg,
+      currentColor 0px,
+      currentColor 6px,
+      transparent 6px,
+      transparent 9px,
+      currentColor 9px,
+      currentColor 13px,
+      transparent 13px,
+      transparent 16px
+    ),
+    repeating-linear-gradient(
+      0deg,
+      currentColor 0px,
+      currentColor 6px,
+      transparent 6px,
+      transparent 12px
+    );
+  filter: blur(1.4px);
+}
+
+.quiz-badges.is-masked .quiz-extra-pill {
+  display: none;
+}
+
+.btn-xs.active-toggle {
+  background: var(--blue-soft);
+  border-color: #9cb8e6;
+  color: var(--blue);
+  font-weight: 600;
 }
 
 .quiz-header-actions {

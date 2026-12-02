@@ -338,22 +338,33 @@
     const fam = store.familyById[verb.family];
     const diffNames = { 1: "规则动词", 2: "特殊变化", 3: "高度不规则" };
 
-    // Header badges
+    // Header badges (4 core metadata pills masked with uniform width by default to prevent width/type spoilers)
+    const makeMaskedPill = (cls, text) =>
+      `<span class="pill ${cls} quiz-meta-pill">` +
+        `<span class="pill-text">${escapeHtml(text)}</span>` +
+        `<span class="pill-mosaic" aria-hidden="true"></span>` +
+      `</span>`;
+
     const badges = [
-      `<span class="pill pill-blue" title="变位模型">${escapeHtml(pat.name)}</span>`,
-      `<span class="pill pill-purple" title="动词家族">${escapeHtml(fam.name)}</span>`,
-      `<span class="pill pill-green">${escapeHtml(verb.level)}</span>`,
-      `<span class="pill pill-amber">${escapeHtml(diffNames[verb.difficulty])}</span>`,
+      makeMaskedPill("pill-blue", pat.name),
+      makeMaskedPill("pill-purple", fam.name),
+      makeMaskedPill("pill-green", verb.level),
+      makeMaskedPill("pill-amber", diffNames[verb.difficulty]),
     ];
     if (verb.pronominal) {
-      badges.push(`<span class="pill pill-blue">代词式 · 助动词 être${verb.ppAgree ? "" : "（分词不配合）"}</span>`);
+      badges.push(`<span class="pill pill-blue quiz-extra-pill">代词式 · 助动词 être${verb.ppAgree ? "" : "（分词不配合）"}</span>`);
     } else if (verb.aux === "être") {
-      badges.push(`<span class="pill pill-blue">助动词 être</span>`);
+      badges.push(`<span class="pill pill-blue quiz-extra-pill">助动词 être</span>`);
     }
     if (verb.impersonal) {
-      badges.push(`<span class="pill pill-amber">无人称动词</span>`);
+      badges.push(`<span class="pill pill-amber quiz-extra-pill">无人称动词</span>`);
     }
-    $("quiz-badges").innerHTML = badges.join("");
+    const badgesBox = $("quiz-badges");
+    badgesBox.innerHTML = badges.join("");
+    badgesBox.classList.add("is-masked");
+    const toggleBadgesBtn = $("toggle-badges-btn");
+    toggleBadgesBtn.textContent = "显示信息";
+    toggleBadgesBtn.classList.remove("active-toggle");
 
     $("q-verb").textContent = verb.verb;
     $("q-zh").textContent = verb.zh + (verb.en ? ` (${verb.en})` : "");
@@ -1979,6 +1990,14 @@
     });
 
     // Quiz card header actions
+    $("toggle-badges-btn").addEventListener("click", () => {
+      const box = $("quiz-badges");
+      const nowMasked = box.classList.toggle("is-masked");
+      const btn = $("toggle-badges-btn");
+      btn.textContent = nowMasked ? "显示信息" : "隐藏信息";
+      btn.classList.toggle("active-toggle", !nowMasked);
+    });
+
     $("toggle-rule-btn").addEventListener("click", () => {
       $("q-rule-box").classList.toggle("hidden");
     });
