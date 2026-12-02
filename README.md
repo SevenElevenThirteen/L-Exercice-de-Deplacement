@@ -84,6 +84,14 @@ python tools/verify_project.py
 
 ---
 
+## 开源协议
+
+本项目整体采用 **GNU General Public License v3.0（GPL-3.0）** 协议开源，详情请参阅根目录 [`LICENSE`](LICENSE) 文件。
+
+底层法语动词词库与变位模板衍生自 Verbiste（Pierre Sarrazin）及 verbecc（Brett Tolbert），原始数据文件遵循 `GPL-2.0-or-later` 协议并已在本项目中升级适用 GPL-3.0。
+
+---
+
 by 1001
 
 想法或始自 2026 年 9 月中上旬。
