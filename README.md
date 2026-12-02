@@ -81,3 +81,14 @@ python tools/verify_project.py
 - 系统架构与模块说明：[`项目结构与架构说明.md`](项目结构与架构说明.md)
 - 前端快速说明：[`app/README.md`](app/README.md)
 - 原始动词数据源与许可说明：[`verbs/README.md`](verbs/README.md)
+
+---
+
+by 1001
+
+想法或始自 2026 年 9 月中上旬。
+
+感谢 $\text{GPT-5.6 Luna}$ 建议把背单词软件改为变位训练器，并写出了产品需求文档；
+感谢 $\text{Claude Opus 5.5}$ 基于此制作了第一个 demo；
+感谢 $\text{Gemini 4 Carbon}$ 用一天时间完成全部开发；
+感谢未提及但也做出贡献的 $\text{AI}$ 们。
