@@ -1,0 +1,6 @@
+# 本地参考词典资源（体积较大，不纳入版本控制）
+dictionary/
+
+# Python 字节码缓存
+__pycache__/
+*.py[cod]

@@ -1,0 +1,6 @@
+# 本项目前端为纯静态应用（HTML/CSS/JS），零运行时外部依赖；
+# tools/ 目录下的数据构建与校验脚本仅使用 Python 3 标准库，无需额外安装第三方 PyPI 包。
+#
+# 环境要求：
+# - Python >= 3.10
+# - Node.js（仅在运行 tools/verify_project.py 进行 Python/JS 双引擎一致性校验时需要）
