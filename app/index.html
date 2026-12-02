@@ -13,15 +13,15 @@
       <span class="subtitle">法语动词变位系统训练器</span>
     </div>
     <nav class="main-nav" aria-label="主导航">
-      <button type="button" class="tab active" data-view="train">变位训练</button>
-      <button type="button" class="tab" data-view="settings">筛选与范围 <span id="nav-scope-badge" class="nav-badge"></span></button>
-      <button type="button" class="tab" data-view="lexicon">词库与全表速查</button>
-      <button type="button" class="tab" data-view="stats">学习统计</button>
+      <button type="button" class="tab active" data-view="train">训练</button>
+      <button type="button" class="tab" data-view="settings">筛选 <span id="nav-scope-badge" class="nav-badge"></span></button>
+      <button type="button" class="tab" data-view="lexicon">词库</button>
+      <button type="button" class="tab" data-view="stats">统计</button>
     </nav>
   </header>
 
   <main class="container">
-    <!-- ==================== 1. 变位训练视图 ==================== -->
+    <!-- ==================== 1. 训练视图 ==================== -->
     <section id="view-train" class="view active">
       <!-- 四种题型模式切换器 -->
       <div class="format-switcher" id="format-switcher" role="tablist" aria-label="练习填写模式"></div>
@@ -31,11 +31,14 @@
         <div class="session-left">
           <span id="active-mode-pill" class="pill pill-blue"></span>
           <span id="active-pool-info" class="muted-text"></span>
-          <label class="lock-verb-wrap" title="可指定单一动词反复训练，或保持随机智能抽词">
-            <span>抽词：</span>
-            <select id="lock-verb-select"></select>
-          </label>
-          <button type="button" id="unlock-verb-btn" class="btn-xs hidden">解除锁定 ✕</button>
+          <div class="lock-verb-wrap" id="lock-verb-wrap">
+            <span id="lock-verb-status" class="lock-status-text">🎲 随机抽词</span>
+            <div class="lock-search-box">
+              <input type="search" id="lock-verb-input" placeholder="搜词定向锁练…" autocomplete="off" aria-label="搜索并锁定单一动词训练">
+              <div id="lock-verb-dropdown" class="lock-dropdown hidden"></div>
+            </div>
+            <button type="button" id="unlock-verb-btn" class="btn-xs hidden">解除锁定 ✕</button>
+          </div>
         </div>
         <div class="session-right">
           <label id="matrix-scope-wrap" class="matrix-scope-wrap hidden">
@@ -128,7 +131,7 @@
       </div>
     </section>
 
-    <!-- ==================== 2. 训练范围与多维筛选视图 ==================== -->
+    <!-- ==================== 2. 筛选视图 ==================== -->
     <section id="view-settings" class="view">
       <div class="sticky-scope-bar card">
         <div id="scope-summary-text" class="scope-summary-text"></div>
@@ -175,10 +178,11 @@
         <div class="filter-subblock">
           <h3>学习等级（CEFR）
             <span class="card-links">
-              <button type="button" class="link-btn" data-quick-level="all">全选 A1–C1</button>
+              <button type="button" class="link-btn" data-quick-level="all">全选 A1–C2</button>
+              <button type="button" class="link-btn" data-quick-level="daily_core">常用核心 (A1–B2)</button>
               <button type="button" class="link-btn" data-quick-level="beginner">初级 (A1–A2)</button>
               <button type="button" class="link-btn" data-quick-level="intermediate">中高级 (B1–B2)</button>
-              <button type="button" class="link-btn" data-quick-level="advanced">高阶 (B2–C1)</button>
+              <button type="button" class="link-btn" data-quick-level="advanced">高阶书面 (C1–C2)</button>
             </span>
           </h3>
           <div id="opt-level" class="opts-wrap"></div>
@@ -211,7 +215,7 @@
       <!-- 变位模型筛选 -->
       <div class="card">
         <div class="section-head">
-          <h2>5. 按变位模型筛选（共 48 个模型）</h2>
+          <h2>5. 按变位模型筛选（共 51 个模型）</h2>
           <div class="card-links">
             <input type="search" id="pattern-filter-input" class="mini-search" placeholder="搜索变位模型…">
             <button type="button" class="link-btn" data-pattern-act="all">全选</button>
@@ -225,7 +229,7 @@
       <!-- 动词家族筛选 -->
       <div class="card">
         <div class="section-head">
-          <h2>6. 按动词家族筛选（共 93 个词根/语义家族）</h2>
+          <h2>6. 按动词家族筛选（共 133 个动词家族）</h2>
           <div class="card-links">
             <input type="search" id="family-filter-input" class="mini-search" placeholder="搜索家族或成员动词…">
             <button type="button" class="link-btn" data-family-act="all_visible">全选当前可见</button>
@@ -234,40 +238,59 @@
             <button type="button" class="link-btn" data-family-act="none">全不选</button>
           </div>
         </div>
-        <p class="card-note">列表自动匹配上方已勾选的变位模型；每个家族展示核心词及其派生词成员。</p>
+        <p class="card-note">列表自动匹配上方已勾选的变位模型；每个家族展示核心代表词及部分成员预览。</p>
         <div id="opt-family" class="cards-check-grid family-grid"></div>
       </div>
     </section>
 
-    <!-- ==================== 3. 词库与变位词典视图 ==================== -->
+    <!-- ==================== 3. 词库视图（无侧边滑动栏 · 极速检索） ==================== -->
     <section id="view-lexicon" class="view">
-      <div class="card">
+      <div class="card lexicon-search-card">
         <div class="lexicon-toolbar">
-          <input type="search" id="dict-search" placeholder="搜索 385 个动词（支持法语不定式、中文释义、英文释义、家族名）…">
-          <select id="dict-level-filter">
-            <option value="">全部等级 (A1–C1)</option>
+          <div class="dict-search-input-wrap">
+            <input
+              type="search"
+              id="dict-search"
+              placeholder="搜索全部 7,036 个动词：支持法语原形（可省重音，如 etre / ecrire）、过去分词（如 vécu）、中文释义、英文…"
+              autocomplete="off"
+            >
+            <button type="button" id="dict-clear-btn" class="dict-clear-btn hidden" title="清空搜索条件">✕</button>
+          </div>
+          <select id="dict-level-filter" aria-label="按等级过滤">
+            <option value="">全部等级 (A1–C2)</option>
             <option value="A1">A1</option>
             <option value="A2">A2</option>
             <option value="B1">B1</option>
             <option value="B2">B2</option>
             <option value="C1">C1</option>
+            <option value="C2">C2</option>
           </select>
-          <select id="dict-pattern-filter">
-            <option value="">全部变位模型</option>
+          <select id="dict-trait-filter" aria-label="按语法特征过滤">
+            <option value="">全部语法特征</option>
+            <option value="etre">être 助动词</option>
+            <option value="pronominal">代词式 (se / s')</option>
+            <option value="impersonal">无人称动词</option>
+            <option value="avoir">avoir 助动词</option>
           </select>
+          <select id="dict-pattern-filter" aria-label="按变位模型过滤">
+            <option value="">全部变位模型 (51)</option>
+          </select>
+          <button type="button" id="dict-random-btn" class="btn btn-sm" title="从当前匹配结果中随机抽取一个动词查看">🎲 随机一词</button>
         </div>
-        <div id="dict-count" class="card-note"></div>
+        <div class="dict-meta-row">
+          <div id="dict-count" class="card-note"></div>
+          <span class="dict-kbd-hint muted-text">快捷键：按 <kbd>/</kbd> 聚焦搜索 · <kbd>↑</kbd><kbd>↓</kbd> 切换候选 · <kbd>Enter</kbd> 选中</span>
+        </div>
+        <div id="dict-results-chips" class="dict-results-grid" role="listbox" aria-label="匹配动词候选"></div>
+        <div id="dict-more-wrap" class="dict-more-wrap hidden">
+          <button type="button" id="dict-load-more-btn" class="btn btn-sm">展开更多匹配结果</button>
+        </div>
       </div>
 
-      <div class="lexicon-split">
-        <div class="card lexicon-list-pane" id="dict-verb-list"></div>
-        <div class="card lexicon-detail-pane" id="dict-verb-detail">
-          <p class="muted-text">请从左侧选择一个动词查看其变位模型规律、所属家族及完整 25 时态变位表。</p>
-        </div>
-      </div>
+      <div class="card lexicon-detail-pane" id="dict-verb-detail"></div>
     </section>
 
-    <!-- ==================== 4. 学习统计视图 ==================== -->
+    <!-- ==================== 4. 统计视图 ==================== -->
     <section id="view-stats" class="view">
       <div class="card">
         <div class="section-head">

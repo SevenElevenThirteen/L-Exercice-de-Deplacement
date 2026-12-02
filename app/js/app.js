@@ -12,8 +12,8 @@
  *    - 展示全部答案
  *    - 展示一个时态所有人称的答案 (inline + reference drawer)
  *    - 展示一个人称所有变位的答案 (inline + reference drawer)
- * 4. Multi-angle lexicon filtering (CEFR A1-C1, Difficulty, Group, Trait, Pattern, Family, Keyword)
- * 5. Full 25-tense Verb & Pattern Dictionary + Diagnostic Learning Statistics
+ * 4. Multi-angle lexicon filtering (CEFR A1-C2, Difficulty, Group, Trait, Pattern, Family, Keyword)
+ * 5. Instant Ranked 7,036-Verb Dictionary (no sidebar) + Diagnostic Learning Statistics
  */
 (function () {
   "use strict";
@@ -27,6 +27,10 @@
     "é", "è", "ê", "ë", "à", "â", "ç", "î", "ï", "ô", "û", "ù", "ü", "œ", "'", "-",
   ];
 
+  const DICT_PAGE_STEP = 24;
+  const FAMILY_CARD_PREVIEW_MAX = 10;
+  const SIBLINGS_PREVIEW_MAX = 24;
+
   const $ = (id) => document.getElementById(id);
 
   let session = { n: 0, c: 0 };
@@ -34,7 +38,20 @@
   let lastVerbName = "";
   let activeInputEl = null;
   let settingsDirty = false;
-  let selectedDictVerb = lexDb.verbs[0] ? lexDb.verbs[0].verb : "";
+  let selectedDictVerb = store.verbByName["être"] ? "être" : (lexDb.verbs[0] ? lexDb.verbs[0].verb : "");
+  let dictDisplayLimit = DICT_PAGE_STEP;
+  let dictCurrentItems = [];
+  let dictFocusIdx = -1;
+  let lockMatches = [];
+  let lockFocusIdx = -1;
+
+  function debounce(fn, delay) {
+    let timer = null;
+    return function (...args) {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => fn.apply(this, args), delay);
+    };
+  }
 
   function escapeHtml(s) {
     return String(s == null ? "" : s).replace(/[&<>"]/g, (ch) => ({
@@ -258,21 +275,61 @@
     $("matrix-scope-wrap").classList.toggle("hidden", store.settings.quizFormat !== "full_matrix");
     $("matrix-scope-select").value = store.settings.fullMatrixScope;
 
-    // Populate lock-verb dropdown with current unlocked pool (plus locked verb if outside pool)
-    const lockSel = $("lock-verb-select");
+    // Update lightweight lock-verb status (0 DOM option bloat across 7,036 verbs!)
     const locked = store.settings.lockedVerb;
-    const opts = ['<option value="">🎲 范围内智能随机抽词</option>'];
-    const listVerbs = unlockedPool.slice().sort((a, b) => a.verb.localeCompare(b.verb, "fr"));
-    if (locked && store.verbByName[locked] && !listVerbs.some((v) => v.verb === locked)) {
+    const lockStatus = $("lock-verb-status");
+    if (locked && store.verbByName[locked]) {
       const lv = store.verbByName[locked];
-      opts.push(`<option value="${escapeHtml(lv.verb)}">📌 ${escapeHtml(lv.verb)}（${escapeHtml(lv.zh)}）</option>`);
+      lockStatus.textContent = `📌 锁练：${lv.verb}（${lv.zh}）`;
+      lockStatus.classList.add("locked");
+    } else {
+      lockStatus.textContent = "🎲 随机抽词";
+      lockStatus.classList.remove("locked");
     }
-    for (const v of listVerbs) {
-      opts.push(`<option value="${escapeHtml(v.verb)}">${escapeHtml(v.verb)} · ${escapeHtml(v.zh)} [${v.level}]</option>`);
-    }
-    lockSel.innerHTML = opts.join("");
-    lockSel.value = locked || "";
     $("unlock-verb-btn").classList.toggle("hidden", !locked);
+  }
+
+  function renderLockDropdown(query) {
+    const dd = $("lock-verb-dropdown");
+    const q = (query || "").trim();
+    if (!q) {
+      dd.classList.add("hidden");
+      dd.innerHTML = "";
+      lockMatches = [];
+      lockFocusIdx = -1;
+      return;
+    }
+    const { items } = store.searchVerbs(q, { limit: 12 });
+    lockMatches = items;
+    lockFocusIdx = items.length ? 0 : -1;
+
+    if (!items.length) {
+      dd.innerHTML = `<div class="muted-text" style="padding:6px 8px;font-size:12px;">未找到匹配的动词</div>`;
+      dd.classList.remove("hidden");
+      return;
+    }
+
+    dd.innerHTML = items
+      .map(
+        (v, idx) =>
+          `<button type="button" class="lock-opt${idx === 0 ? " focused" : ""}" data-verb="${escapeHtml(v.verb)}">` +
+            `<span class="lo-verb">${escapeHtml(v.verb)}</span>` +
+            `<span class="lo-zh">${escapeHtml(v.zh)} · ${v.level}</span>` +
+          `</button>`
+      )
+      .join("");
+    dd.classList.remove("hidden");
+  }
+
+  function applyLockedVerb(verbName) {
+    if (!verbName || !store.verbByName[verbName]) return;
+    store.settings.lockedVerb = verbName;
+    store.saveSettings();
+    $("lock-verb-input").value = "";
+    $("lock-verb-dropdown").classList.add("hidden");
+    lockMatches = [];
+    lockFocusIdx = -1;
+    buildQuestion();
   }
 
   function renderCurrentQuestion() {
@@ -1220,11 +1277,11 @@
       moodContainer.append(box);
     }
 
-    // 4. Levels, Difficulties, Groups, Traits, Search
+    // 4. Levels, Difficulties, Groups, Traits, Search (using precomputed O(1) counts)
     const levelBox = $("opt-level");
     levelBox.innerHTML = "";
     for (const lvl of lexDb.levels) {
-      const count = lexDb.verbs.filter((v) => v.level === lvl).length;
+      const count = store.levelCounts[lvl] || 0;
       const lbl = document.createElement("label");
       lbl.className = "opt-check";
       const inp = document.createElement("input");
@@ -1243,7 +1300,7 @@
     const diffBox = $("opt-difficulty");
     diffBox.innerHTML = "";
     for (const d of lexDb.difficulties) {
-      const count = lexDb.verbs.filter((v) => v.difficulty === d.id).length;
+      const count = store.difficultyCounts[d.id] || 0;
       const lbl = document.createElement("label");
       lbl.className = "opt-check";
       const inp = document.createElement("input");
@@ -1262,7 +1319,7 @@
     const grpBox = $("opt-group");
     grpBox.innerHTML = "";
     for (const g of lexDb.groups) {
-      const count = lexDb.verbs.filter((v) => v.group === g.id).length;
+      const count = store.groupCounts[g.id] || 0;
       const lbl = document.createElement("label");
       lbl.className = "opt-check";
       const inp = document.createElement("input");
@@ -1304,24 +1361,26 @@
   function renderPatternCheckCards() {
     const container = $("opt-pattern");
     const q = ($("pattern-filter-input").value || "").trim().toLowerCase();
+    const qFold = q ? C.stripAccents(q) : "";
     container.innerHTML = "";
+    const patSet = new Set(store.settings.patterns);
+    const frag = document.createDocumentFragment();
 
     for (const p of conjDb.patterns) {
-      const memberCount = p.families.reduce(
-        (acc, fid) => acc + (store.familyById[fid] ? store.familyById[fid].members.length : 0),
-        0
-      );
-      if (q && (p.name + " " + p.id + " " + p.core).toLowerCase().indexOf(q) === -1) {
-        continue;
+      const memberCount = store.patternVerbCounts[p.id] || 0;
+      if (q) {
+        const hay = (p.name + " " + p.id + " " + p.core).toLowerCase();
+        if (hay.indexOf(q) === -1 && C.stripAccents(hay).indexOf(qFold) === -1) {
+          continue;
+        }
       }
       const card = document.createElement("label");
       card.className = "check-card";
       const inp = document.createElement("input");
       inp.type = "checkbox";
-      inp.checked = store.settings.patterns.includes(p.id);
+      inp.checked = patSet.has(p.id);
       inp.addEventListener("change", () => {
         toggleInArray(store.settings.patterns, p.id, inp.checked);
-        // Also auto-sync families belonging to this pattern when re-enabling if none selected
         if (inp.checked) {
           const anyFamSelected = p.families.some((fid) => store.settings.families.includes(fid));
           if (!anyFamSelected) {
@@ -1338,18 +1397,24 @@
         `<span class="c-title">${escapeHtml(p.name)}</span>` +
         `<span class="c-meta">代表词：${escapeHtml(p.core)} · ${p.families.length} 家族 / ${memberCount} 词</span>`;
       card.append(inp, body);
-      container.append(card);
+      frag.append(card);
     }
+    container.append(frag);
   }
 
   function getVisibleFamiliesForFilter() {
     const patSet = new Set(store.settings.patterns);
     const q = ($("family-filter-input").value || "").trim().toLowerCase();
+    const qFold = q ? C.stripAccents(q) : "";
     return lexDb.families.filter((f) => {
       if (!patSet.has(f.pattern)) return false;
       if (q) {
-        const hay = (f.name + " " + f.note + " " + f.members.join(" ")).toLowerCase();
-        if (hay.indexOf(q) === -1) return false;
+        if (f._hay.indexOf(q) !== -1 || (qFold && f._hay.indexOf(qFold) !== -1)) return true;
+        // Fallback exact/substring check across full members list if > 60 members
+        return f.members.some((m) => {
+          const ml = m.toLowerCase();
+          return ml.indexOf(q) !== -1 || (qFold && C.stripAccents(ml).indexOf(qFold) !== -1);
+        });
       }
       return true;
     });
@@ -1365,100 +1430,179 @@
       return;
     }
 
+    const famSet = new Set(store.settings.families);
+    const frag = document.createDocumentFragment();
+
     for (const f of visible) {
       const card = document.createElement("label");
       card.className = "check-card";
       const inp = document.createElement("input");
       inp.type = "checkbox";
-      inp.checked = store.settings.families.includes(f.id);
+      inp.checked = famSet.has(f.id);
       inp.addEventListener("change", () => {
         toggleInArray(store.settings.families, f.id, inp.checked);
         markSettingsChanged();
       });
 
+      const previewMembers = f.members.slice(0, FAMILY_CARD_PREVIEW_MAX).join(", ");
+      const restCount = f.members.length - FAMILY_CARD_PREVIEW_MAX;
+      const metaStr =
+        restCount > 0
+          ? `共 ${f.members.length} 词（核心：${f.core}）：${previewMembers} … 等`
+          : `包含 (${f.members.length})：${previewMembers}`;
+
       const body = document.createElement("div");
       body.className = "c-body";
       body.innerHTML =
         `<span class="c-title">${escapeHtml(f.name)}</span>` +
-        `<span class="c-meta">包含 (${f.members.length})：${escapeHtml(f.members.join(", "))}</span>`;
+        `<span class="c-meta">${escapeHtml(metaStr)}</span>`;
       card.append(inp, body);
-      container.append(card);
+      frag.append(card);
     }
+    container.append(frag);
   }
 
   // =========================================================================
-  // 4. LEXICON & FULL 25-TENSE DICTIONARY VIEW
+  // 4. UNIFIED 7,036-VERB DICTIONARY VIEW (NO LEFT SIDEBAR · INSTANT SEARCH)
   // =========================================================================
 
-  function renderLexiconView() {
+  function renderLexiconView(keepLimit) {
+    if (!keepLimit) {
+      dictDisplayLimit = DICT_PAGE_STEP;
+      dictFocusIdx = -1;
+    }
+
     const patSel = $("dict-pattern-filter");
     if (patSel.options.length <= 1) {
       patSel.innerHTML =
-        '<option value="">全部变位模型 (48)</option>' +
+        `<option value="">全部变位模型 (${conjDb.patterns.length})</option>` +
         conjDb.patterns
           .map((p) => `<option value="${p.id}">${escapeHtml(p.name)}</option>`)
           .join("");
     }
 
-    const q = ($("dict-search").value || "").trim().toLowerCase();
+    const q = ($("dict-search").value || "").trim();
     const lvl = $("dict-level-filter").value;
+    const trt = $("dict-trait-filter").value;
     const pid = patSel.value;
 
-    const filtered = lexDb.verbs.filter((v) => {
-      if (lvl && v.level !== lvl) return false;
-      if (pid && v.pattern !== pid) return false;
-      if (q) {
-        const fam = store.familyById[v.family];
-        const hay = `${v.verb} ${v.zh} ${v.en || ""} ${fam ? fam.name : ""}`.toLowerCase();
-        if (hay.indexOf(q) === -1) return false;
-      }
-      return true;
+    const hasAnyFilter = Boolean(q || lvl || trt || pid);
+    $("dict-clear-btn").classList.toggle("hidden", !hasAnyFilter);
+
+    const { total, items } = store.searchVerbs(q, {
+      level: lvl,
+      trait: trt,
+      pattern: pid,
+      limit: dictDisplayLimit,
     });
+    dictCurrentItems = items;
 
-    $("dict-count").textContent = `共匹配 ${filtered.length} / ${lexDb.verbs.length} 个动词（点击左侧词条可查阅完整 25 时态变位表并一键锁练）`;
+    if (!hasAnyFilter) {
+      $("dict-count").innerHTML =
+        `全库共 <b>${lexDb.verbs.length}</b> 个动词 · 默认展示高频核心代表词前 <b>${items.length}</b> 项（输入法语词形、无重音字母、过去分词或中文释义即可检索）`;
+    } else {
+      $("dict-count").innerHTML =
+        `共匹配 <b>${total}</b> / ${lexDb.verbs.length} 个动词` +
+        (total > items.length ? `（按匹配度与常用度展示前 <b>${items.length}</b> 项）` : "");
+    }
 
-    const listEl = $("dict-verb-list");
-    listEl.innerHTML = "";
-    if (!filtered.length) {
-      listEl.innerHTML = `<p class="muted-text">未找到匹配的动词。</p>`;
+    const chipsEl = $("dict-results-chips");
+    const moreWrap = $("dict-more-wrap");
+    const moreBtn = $("dict-load-more-btn");
+
+    if (!items.length) {
+      chipsEl.innerHTML = `<p class="muted-text" style="grid-column:1/-1;margin:4px 0;">未找到匹配的动词，请尝试缩短关键词或放宽筛选条件。</p>`;
+      moreWrap.classList.add("hidden");
+      $("dict-verb-detail").innerHTML = `<p class="muted-text">无匹配词条可展示。</p>`;
       return;
     }
 
-    if (!selectedDictVerb || !filtered.some((v) => v.verb === selectedDictVerb)) {
-      selectedDictVerb = filtered[0].verb;
+    // If user jumped here from Training view ("词典全表") with a valid selectedDictVerb and no active search filter,
+    // keep their selectedDictVerb; otherwise when actively filtering, auto-select top ranked match if current isn't in top matches.
+    if (!selectedDictVerb || !store.verbByName[selectedDictVerb]) {
+      selectedDictVerb = items[0].verb;
+    } else if (hasAnyFilter && !items.some((v) => v.verb === selectedDictVerb)) {
+      selectedDictVerb = items[0].verb;
     }
 
-    for (const v of filtered) {
+    const frag = document.createDocumentFragment();
+    items.forEach((v, idx) => {
       const btn = document.createElement("button");
       btn.type = "button";
-      btn.className = "dict-verb-item" + (v.verb === selectedDictVerb ? " active" : "");
+      btn.className =
+        "dict-chip" +
+        (v.verb === selectedDictVerb ? " active" : "") +
+        (idx === dictFocusIdx ? " kbd-focus" : "");
+      btn.dataset.verb = v.verb;
+      btn.dataset.idx = String(idx);
       btn.innerHTML =
-        `<div><div class="dv-name">${escapeHtml(v.verb)}</div><div class="dv-zh">${escapeHtml(v.zh)}</div></div>` +
-        `<span class="pill pill-green">${v.level}</span>`;
-      btn.addEventListener("click", () => {
-        selectedDictVerb = v.verb;
-        renderLexiconView();
-      });
-      listEl.append(btn);
+        `<div class="dict-chip-main">` +
+          `<div class="dv-name">${escapeHtml(v.verb)}</div>` +
+          `<div class="dv-zh">${escapeHtml(v.zh)}</div>` +
+        `</div>` +
+        `<span class="pill pill-green">${escapeHtml(v.level)}</span>`;
+      frag.append(btn);
+    });
+    chipsEl.innerHTML = "";
+    chipsEl.append(frag);
+
+    if (total > items.length) {
+      moreBtn.textContent = `展开更多匹配结果（还有 ${total - items.length} 词）`;
+      moreWrap.classList.remove("hidden");
+    } else {
+      moreWrap.classList.add("hidden");
     }
 
-    renderDictVerbDetail(store.verbByName[selectedDictVerb]);
+    renderDictVerbDetail(store.verbByName[selectedDictVerb], false);
   }
 
-  function renderDictVerbDetail(verb) {
+  function selectDictVerbInPlace(verbName) {
+    if (!verbName || !store.verbByName[verbName]) return;
+    selectedDictVerb = verbName;
+    $("dict-results-chips").querySelectorAll(".dict-chip").forEach((el) => {
+      el.classList.toggle("active", el.dataset.verb === verbName);
+    });
+    renderDictVerbDetail(store.verbByName[verbName], false);
+  }
+
+  function renderDictVerbDetail(verb, showAllSiblings) {
     const pane = $("dict-verb-detail");
     if (!verb) return;
     const pat = store.patternById[verb.pattern];
     const fam = store.familyById[verb.family];
     const forms = C.conjugateVerb(verb, conjDb);
 
-    const siblingsHtml = fam.members
+    // Build sibling list with smart cap so 500-member families never bloat DOM
+    let sibList = fam.members;
+    let hiddenSibCount = 0;
+    if (!showAllSiblings && fam.members.length > SIBLINGS_PREVIEW_MAX) {
+      const slice = fam.members.slice(0, SIBLINGS_PREVIEW_MAX);
+      if (!slice.includes(verb.verb)) {
+        slice[slice.length - 1] = verb.verb;
+      }
+      sibList = slice;
+      hiddenSibCount = fam.members.length - slice.length;
+    } else if (showAllSiblings && fam.members.length > 150) {
+      // Even when expanded, cap at 150 for ultra-smooth layout
+      const slice = fam.members.slice(0, 150);
+      if (!slice.includes(verb.verb)) slice[slice.length - 1] = verb.verb;
+      sibList = slice;
+      hiddenSibCount = -1; // indicates truncated at 150
+    }
+
+    let siblingsHtml = sibList
       .map((m) =>
         m === verb.verb
           ? `<span class="pill pill-blue"><b>${escapeHtml(m)}</b></span>`
           : `<button type="button" class="btn-xs dict-jump-verb" data-verb="${escapeHtml(m)}">${escapeHtml(m)}</button>`
       )
       .join(" ");
+
+    if (hiddenSibCount > 0) {
+      siblingsHtml += ` <button type="button" class="btn-xs" data-expand-siblings="1">展开更多同族词 (+${hiddenSibCount})</button>`;
+    } else if (hiddenSibCount === -1) {
+      siblingsHtml += ` <span class="muted-text" style="font-size:12px;">…（共 ${fam.members.length} 词，可通过上方搜索框检索）</span>`;
+    }
 
     let moodsHtml = "";
     for (const mood of conjDb.moods) {
@@ -1510,22 +1654,20 @@
       `<div class="quiz-badges" style="margin:8px 0;">` +
         `<span class="pill pill-blue">${escapeHtml(pat.name)}</span>` +
         `<span class="pill pill-purple">${escapeHtml(fam.name)}</span>` +
-        `<span class="pill pill-green">CEFR ${verb.level}</span>` +
+        `<span class="pill pill-green">CEFR ${escapeHtml(verb.level)}</span>` +
         `<span class="pill pill-amber">模板 ${escapeHtml(verb.template)} · 助动词 ${escapeHtml(verb.aux)}</span>` +
       `</div>` +
       `<div class="rule-callout">` +
         `<div><b>模型规律：</b>${escapeHtml(pat.rule)}</div>` +
         `<div style="margin-top:4px;"><b>词干诊断：</b>${escapeHtml(C.buildStemSummary(verb, conjDb))}</div>` +
-        `<div style="margin-top:6px;"><b>同家族成员：</b>${siblingsHtml}</div>` +
+        `<div style="margin-top:6px;"><b>同家族成员（共 ${fam.members.length} 词）：</b>${siblingsHtml}</div>` +
       `</div>` +
       moodsHtml;
 
-    pane.querySelectorAll(".dict-jump-verb").forEach((b) => {
-      b.addEventListener("click", () => {
-        selectedDictVerb = b.dataset.verb;
-        renderLexiconView();
-      });
-    });
+    const expBtn = pane.querySelector("[data-expand-siblings]");
+    if (expBtn) {
+      expBtn.addEventListener("click", () => renderDictVerbDetail(verb, true));
+    }
 
     $("dict-drill-matrix-btn").addEventListener("click", () => {
       store.settings.lockedVerb = verb.verb;
@@ -1642,16 +1784,23 @@
       });
     });
 
-    // Pattern mastery & family coverage table
+    // Pattern mastery & family coverage table (O(N) pre-tallied)
+    const coveredByPat = Object.create(null);
+    for (const v of lexDb.verbs) {
+      if (st.verbs[v.verb] && st.verbs[v.verb].c > 0) {
+        coveredByPat[v.pattern] = (coveredByPat[v.pattern] || 0) + 1;
+      }
+    }
+
     const patRows = conjDb.patterns.map((p) => {
       const s = st.patterns[p.id] || { n: 0, c: 0 };
       const rate = s.n ? Math.round((s.c / s.n) * 100) : 0;
-      const members = p.families.flatMap((fid) => (store.familyById[fid] ? store.familyById[fid].members : []));
-      const covered = members.filter((m) => st.verbs[m] && st.verbs[m].c > 0).length;
+      const total = store.patternVerbCounts[p.id] || 0;
+      const covered = coveredByPat[p.id] || 0;
       let status = '<span class="status-new">未练习</span>';
       if (s.n >= 8 && rate >= 90) status = '<span class="status-master">✓ 已掌握</span>';
       else if (s.n > 0) status = '<span class="status-learning">练习中</span>';
-      return { p, s, rate, covered, total: members.length, status };
+      return { p, s, rate, covered, total, status };
     });
     patRows.sort((a, b) => b.s.n - a.s.n);
 
@@ -1763,11 +1912,51 @@
       t.addEventListener("click", () => switchView(t.dataset.view));
     });
 
-    // Session bar controls
-    $("lock-verb-select").addEventListener("change", (e) => {
-      store.settings.lockedVerb = e.target.value;
-      store.saveSettings();
-      buildQuestion();
+    // Session bar quick-lock search controls
+    const lockInput = $("lock-verb-input");
+    const lockDropdown = $("lock-verb-dropdown");
+    const debouncedLockSearch = debounce((val) => renderLockDropdown(val), 80);
+
+    lockInput.addEventListener("input", (e) => debouncedLockSearch(e.target.value));
+    lockInput.addEventListener("focus", (e) => {
+      if (e.target.value.trim()) renderLockDropdown(e.target.value);
+    });
+    lockInput.addEventListener("keydown", (e) => {
+      if (!lockMatches.length) {
+        if (e.key === "Escape") lockDropdown.classList.add("hidden");
+        return;
+      }
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        lockFocusIdx = (lockFocusIdx + 1) % lockMatches.length;
+      } else if (e.key === "ArrowUp") {
+        e.preventDefault();
+        lockFocusIdx = (lockFocusIdx - 1 + lockMatches.length) % lockMatches.length;
+      } else if (e.key === "Enter") {
+        e.preventDefault();
+        const picked = lockMatches[Math.max(0, lockFocusIdx)];
+        if (picked) applyLockedVerb(picked.verb);
+        return;
+      } else if (e.key === "Escape") {
+        lockDropdown.classList.add("hidden");
+        return;
+      } else {
+        return;
+      }
+      lockDropdown.querySelectorAll(".lock-opt").forEach((el, i) => {
+        el.classList.toggle("focused", i === lockFocusIdx);
+      });
+    });
+
+    lockDropdown.addEventListener("click", (e) => {
+      const btn = e.target.closest(".lock-opt");
+      if (btn && btn.dataset.verb) applyLockedVerb(btn.dataset.verb);
+    });
+
+    document.addEventListener("click", (e) => {
+      if (!$("lock-verb-wrap").contains(e.target)) {
+        lockDropdown.classList.add("hidden");
+      }
     });
 
     $("unlock-verb-btn").addEventListener("click", () => {
@@ -1845,26 +2034,29 @@
     document.querySelectorAll("[data-quick-level]").forEach((b) => {
       b.addEventListener("click", () => {
         const k = b.dataset.quickLevel;
-        if (k === "all") store.settings.levels = ["A1", "A2", "B1", "B2", "C1"];
+        if (k === "all") store.settings.levels = lexDb.levels.slice();
+        else if (k === "daily_core") store.settings.levels = ["A1", "A2", "B1", "B2"];
         else if (k === "beginner") store.settings.levels = ["A1", "A2"];
         else if (k === "intermediate") store.settings.levels = ["B1", "B2"];
-        else if (k === "advanced") store.settings.levels = ["B2", "C1"];
+        else if (k === "advanced") store.settings.levels = ["C1", "C2"];
         markSettingsChanged();
         renderSettingsView();
       });
     });
 
-    $("opt-search-query").addEventListener("input", (e) => {
-      store.settings.searchQuery = e.target.value;
+    const debouncedSettingsSearch = debounce((val) => {
+      store.settings.searchQuery = val;
       markSettingsChanged();
-    });
+    }, 120);
+    $("opt-search-query").addEventListener("input", (e) => debouncedSettingsSearch(e.target.value));
     $("clear-search-query-btn").addEventListener("click", () => {
       store.settings.searchQuery = "";
       $("opt-search-query").value = "";
       markSettingsChanged();
     });
 
-    $("pattern-filter-input").addEventListener("input", () => renderPatternCheckCards());
+    const debouncedPatternFilter = debounce(() => renderPatternCheckCards(), 80);
+    $("pattern-filter-input").addEventListener("input", debouncedPatternFilter);
     document.querySelectorAll("[data-pattern-act]").forEach((b) => {
       b.addEventListener("click", () => {
         const act = b.dataset.patternAct;
@@ -1883,7 +2075,8 @@
       });
     });
 
-    $("family-filter-input").addEventListener("input", () => renderFamilyCheckCards());
+    const debouncedFamilyFilter = debounce(() => renderFamilyCheckCards(), 100);
+    $("family-filter-input").addEventListener("input", debouncedFamilyFilter);
     document.querySelectorAll("[data-family-act]").forEach((b) => {
       b.addEventListener("click", () => {
         const act = b.dataset.familyAct;
@@ -1905,10 +2098,108 @@
       });
     });
 
-    // Lexicon filters
-    $("dict-search").addEventListener("input", () => renderLexiconView());
-    $("dict-level-filter").addEventListener("change", () => renderLexiconView());
-    $("dict-pattern-filter").addEventListener("change", () => renderLexiconView());
+    // Lexicon search, filters, event delegation & keyboard navigation
+    const dictSearchEl = $("dict-search");
+    const debouncedDictRender = debounce(() => renderLexiconView(false), 90);
+
+    dictSearchEl.addEventListener("input", debouncedDictRender);
+    $("dict-level-filter").addEventListener("change", () => renderLexiconView(false));
+    $("dict-trait-filter").addEventListener("change", () => renderLexiconView(false));
+    $("dict-pattern-filter").addEventListener("change", () => renderLexiconView(false));
+
+    $("dict-clear-btn").addEventListener("click", () => {
+      dictSearchEl.value = "";
+      $("dict-level-filter").value = "";
+      $("dict-trait-filter").value = "";
+      $("dict-pattern-filter").value = "";
+      renderLexiconView(false);
+      dictSearchEl.focus();
+    });
+
+    $("dict-random-btn").addEventListener("click", () => {
+      const q = (dictSearchEl.value || "").trim();
+      const lvl = $("dict-level-filter").value;
+      const trt = $("dict-trait-filter").value;
+      const pid = $("dict-pattern-filter").value;
+      const { items } = store.searchVerbs(q, { level: lvl, trait: trt, pattern: pid, limit: lexDb.verbs.length });
+      if (!items.length) return;
+      const picked = randomPick(items);
+      selectedDictVerb = picked.verb;
+      if (!dictCurrentItems.some((v) => v.verb === picked.verb)) {
+        dictCurrentItems = [picked].concat(dictCurrentItems.slice(0, DICT_PAGE_STEP - 1));
+        renderLexiconView(true);
+      } else {
+        selectDictVerbInPlace(picked.verb);
+      }
+    });
+
+    $("dict-load-more-btn").addEventListener("click", () => {
+      dictDisplayLimit += DICT_PAGE_STEP * 2;
+      renderLexiconView(true);
+    });
+
+    // Event delegation on result chips & sibling jump buttons (0 per-item listener churn)
+    $("dict-results-chips").addEventListener("click", (e) => {
+      const chip = e.target.closest(".dict-chip");
+      if (!chip || !chip.dataset.verb) return;
+      dictFocusIdx = Number(chip.dataset.idx);
+      selectDictVerbInPlace(chip.dataset.verb);
+    });
+
+    $("dict-verb-detail").addEventListener("click", (e) => {
+      const jumpBtn = e.target.closest(".dict-jump-verb");
+      if (!jumpBtn || !jumpBtn.dataset.verb) return;
+      const targetVerb = jumpBtn.dataset.verb;
+      selectedDictVerb = targetVerb;
+      if (dictCurrentItems.some((v) => v.verb === targetVerb)) {
+        selectDictVerbInPlace(targetVerb);
+      } else {
+        renderDictVerbDetail(store.verbByName[targetVerb], false);
+        $("dict-results-chips").querySelectorAll(".dict-chip").forEach((el) => el.classList.remove("active"));
+      }
+    });
+
+    dictSearchEl.addEventListener("keydown", (e) => {
+      if (!dictCurrentItems.length) return;
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        const delta = e.key === "ArrowDown" ? 1 : -1;
+        dictFocusIdx =
+          dictFocusIdx < 0
+            ? 0
+            : (dictFocusIdx + delta + dictCurrentItems.length) % dictCurrentItems.length;
+        const target = dictCurrentItems[dictFocusIdx];
+        if (target) {
+          selectDictVerbInPlace(target.verb);
+          $("dict-results-chips").querySelectorAll(".dict-chip").forEach((el, idx) => {
+            el.classList.toggle("kbd-focus", idx === dictFocusIdx);
+          });
+        }
+      } else if (e.key === "Enter") {
+        e.preventDefault();
+        const idx = dictFocusIdx >= 0 ? dictFocusIdx : 0;
+        const target = dictCurrentItems[idx];
+        if (target) selectDictVerbInPlace(target.verb);
+      } else if (e.key === "Escape" && dictSearchEl.value) {
+        e.preventDefault();
+        dictSearchEl.value = "";
+        renderLexiconView(false);
+      }
+    });
+
+    // Global "/" shortcut on Lexicon view to focus search input quickly
+    document.addEventListener("keydown", (e) => {
+      if (
+        e.key === "/" &&
+        $("view-lexicon").classList.contains("active") &&
+        document.activeElement !== dictSearchEl &&
+        !["INPUT", "TEXTAREA", "SELECT"].includes((document.activeElement && document.activeElement.tagName) || "")
+      ) {
+        e.preventDefault();
+        dictSearchEl.focus();
+        dictSearchEl.select();
+      }
+    });
 
     // Stats reset
     $("reset-stats-btn").addEventListener("click", () => {

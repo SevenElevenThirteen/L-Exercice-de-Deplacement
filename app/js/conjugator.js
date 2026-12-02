@@ -1,8 +1,8 @@
 /**
  * French Verb Conjugation & Grading Engine (app/js/conjugator.js)
  *
- * Bridges window.CONJUGATION_DB (patterns, moods, 25 tenses, Verbiste templates)
- * and window.LEXICON_DB (93 families, 385 A1-C1 verbs) without mixing their schemas.
+ * Bridges window.CONJUGATION_DB (51 patterns, moods, 25 tenses, 146 Verbiste templates)
+ * and window.LEXICON_DB (133 families, 7,036 unified A1-C2 verbs) without mixing their schemas.
  */
 (function (global) {
   "use strict";
@@ -40,12 +40,18 @@
 
   /**
    * Generate all 25 tenses for a single verb lemma entry using templates in CONJUGATION_DB.
-   * Cached lazily on first access.
+   * Cached lazily in a bounded LRU Map (max 600 verbs) to keep memory footprint small.
    */
-  const conjugationCache = Object.create(null);
+  const MAX_CACHE_SIZE = 600;
+  const conjugationCache = new Map();
 
   function conjugateVerb(verbObj, conjDb) {
-    if (conjugationCache[verbObj.verb]) return conjugationCache[verbObj.verb];
+    if (conjugationCache.has(verbObj.verb)) {
+      const hit = conjugationCache.get(verbObj.verb);
+      conjugationCache.delete(verbObj.verb);
+      conjugationCache.set(verbObj.verb, hit);
+      return hit;
+    }
 
     const templates = conjDb.templates;
     const tmpl = templates[verbObj.template];
@@ -274,7 +280,11 @@
       out.gerondif_passe = [[]];
     }
 
-    conjugationCache[verbObj.verb] = out;
+    if (conjugationCache.size >= MAX_CACHE_SIZE) {
+      const oldestKey = conjugationCache.keys().next().value;
+      conjugationCache.delete(oldestKey);
+    }
+    conjugationCache.set(verbObj.verb, out);
     return out;
   }
 
@@ -405,6 +415,8 @@
       parts.push(`现在时 il：${p3 || "—"}`);
     } else if (p1 && p4 && p6) {
       parts.push(`现在时 (je / nous / ils)：${p1} / ${p4} / ${p6}`);
+    } else if (p1 || p3 || p6) {
+      parts.push(`现在时：${[p1, p3, p4, p6].filter(Boolean).join(" / ")}`);
     }
     const imp = (forms.imparfait[0][0] || forms.imparfait[2][0] || "").replace(/(?:ais|ait)$/, "-");
     if (imp) parts.push(`未完成词干：${imp}`);
@@ -429,6 +441,7 @@
     subjectLabelFor,
     formatFullForm,
     normalizeText,
+    stripAccents: stripAccentsAndHyphens,
     stripSubjectPrefix,
     judgeAnswer,
     buildStemSummary,
