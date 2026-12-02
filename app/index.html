@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>L'Exercice de Déplacement · 法语动词变位系统训练器</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="brand">
+      <h1>L'Exercice de Déplacement</h1>
+      <span class="subtitle">法语动词变位系统训练器</span>
+    </div>
+    <nav class="main-nav" aria-label="主导航">
+      <button type="button" class="tab active" data-view="train">变位训练</button>
+      <button type="button" class="tab" data-view="settings">筛选与范围 <span id="nav-scope-badge" class="nav-badge"></span></button>
+      <button type="button" class="tab" data-view="lexicon">词库与全表速查</button>
+      <button type="button" class="tab" data-view="stats">学习统计</button>
+    </nav>
+  </header>
+
+  <main class="container">
+    <!-- ==================== 1. 变位训练视图 ==================== -->
+    <section id="view-train" class="view active">
+      <!-- 四种题型模式切换器 -->
+      <div class="format-switcher" id="format-switcher" role="tablist" aria-label="练习填写模式"></div>
+
+      <!-- 会话与范围状态栏 -->
+      <div class="session-toolbar">
+        <div class="session-left">
+          <span id="active-mode-pill" class="pill pill-blue"></span>
+          <span id="active-pool-info" class="muted-text"></span>
+          <label class="lock-verb-wrap" title="可指定单一动词反复训练，或保持随机智能抽词">
+            <span>抽词：</span>
+            <select id="lock-verb-select"></select>
+          </label>
+          <button type="button" id="unlock-verb-btn" class="btn-xs hidden">解除锁定 ✕</button>
+        </div>
+        <div class="session-right">
+          <label id="matrix-scope-wrap" class="matrix-scope-wrap hidden">
+            <span>总表时态：</span>
+            <select id="matrix-scope-select">
+              <option value="selected">按当前已选时态</option>
+              <option value="all_personal">法语全部人称时态 (19)</option>
+              <option value="all_25">法语全语式全时态 (25)</option>
+            </select>
+          </label>
+          <span id="session-score" class="score-pill">本轮 0 / 0</span>
+        </div>
+      </div>
+
+      <!-- 空范围提示 -->
+      <div id="empty-hint" class="card empty-state hidden">
+        <h3>当前筛选条件下没有可练习的题目</h3>
+        <p>可能是变位模型、动词家族、等级或时态/人称未勾选交集。</p>
+        <div class="btn-row">
+          <button type="button" id="go-settings-btn" class="btn primary">前往调整筛选范围</button>
+          <button type="button" id="quick-reset-filter-btn" class="btn">一键恢复默认范围</button>
+        </div>
+      </div>
+
+      <!-- 主训练卡片 -->
+      <div class="card quiz-card" id="quiz-card">
+        <div class="quiz-header">
+          <div class="quiz-badges" id="quiz-badges"></div>
+          <div class="quiz-header-actions">
+            <button type="button" id="toggle-rule-btn" class="btn-xs" title="查看该变位模型的词干规律">规律提示</button>
+            <button type="button" id="open-in-dict-btn" class="btn-xs" title="在变位词典中查看完整 25 时态表">词典全表</button>
+            <button type="button" id="next-verb-btn" class="btn-xs">换一题 ↻</button>
+          </div>
+        </div>
+
+        <div class="quiz-title-row">
+          <div class="q-verb-block">
+            <span id="q-verb" class="q-verb"></span>
+            <span id="q-zh" class="q-zh"></span>
+          </div>
+          <div id="q-prompt-target" class="q-prompt-target"></div>
+        </div>
+
+        <div id="q-rule-box" class="rule-callout hidden"></div>
+
+        <!-- 法语特殊字符软键盘 -->
+        <div class="accents-bar" id="accents-bar" aria-label="法语重音与特殊字符输入栏">
+          <span class="accents-label">字符：</span>
+        </div>
+
+        <!-- 动态作答工作区（单空 / 单时态全人称 / 单人称全时态 / 全时态全人称矩阵） -->
+        <form id="quiz-form" autocomplete="off">
+          <div id="quiz-workspace" class="quiz-workspace"></div>
+
+          <!-- 判题控制与多粒度答案展示栏 -->
+          <div class="control-panel">
+            <div class="action-row primary-actions">
+              <button type="button" id="check-filled-btn" class="btn primary" title="仅检查已填写的输入框，空白格不判错也不剧透（快捷键 Ctrl+Enter）">
+                ✓ 仅检查已填部分
+              </button>
+              <button type="submit" id="submit-all-btn" class="btn accent-outline" title="提交并检查本题全部空格">
+                提交全题
+              </button>
+              <button type="button" id="clear-inputs-btn" class="btn">清空重填</button>
+              <button type="button" id="next-question-btn" class="btn">下一题 →</button>
+            </div>
+
+            <div class="reveal-toolbar">
+              <span class="reveal-label">答案展示：</span>
+              <button type="button" id="reveal-all-btn" class="btn btn-sm">展示全部答案</button>
+
+              <div class="reveal-group">
+                <select id="reveal-tense-select" aria-label="选择要展示答案的时态"></select>
+                <button type="button" id="reveal-tense-btn" class="btn btn-sm">展示该时态所有人称</button>
+              </div>
+
+              <div class="reveal-group">
+                <select id="reveal-person-select" aria-label="选择要展示答案的人称"></select>
+                <button type="button" id="reveal-person-btn" class="btn btn-sm">展示该人称所有变位</button>
+              </div>
+            </div>
+          </div>
+        </form>
+
+        <!-- 判题结果摘要与反馈区 -->
+        <div id="quiz-feedback" class="feedback-banner hidden"></div>
+
+        <!-- 按时态 / 按人称 / 全表答案对照抽屉 -->
+        <div id="reference-drawer" class="reference-drawer hidden"></div>
+      </div>
+    </section>
+
+    <!-- ==================== 2. 训练范围与多维筛选视图 ==================== -->
+    <section id="view-settings" class="view">
+      <div class="sticky-scope-bar card">
+        <div id="scope-summary-text" class="scope-summary-text"></div>
+        <div class="btn-row">
+          <button type="button" id="apply-and-train-btn" class="btn primary btn-sm">保存并开始训练 →</button>
+          <button type="button" id="reset-settings-btn" class="btn btn-sm">恢复默认筛选</button>
+        </div>
+      </div>
+
+      <div class="settings-grid">
+        <div class="card">
+          <h2>1. 选词策略（PRD 训练模式）</h2>
+          <div id="opt-mode" class="opts-stack"></div>
+          <hr class="sep">
+          <label class="opt-check">
+            <input type="checkbox" id="opt-accent-lenient">
+            <span><b>重音与连字符宽容判对</b> <small>（拼写正确但漏写重音符号时判对并给出黄色提醒）</small></span>
+          </label>
+        </div>
+
+        <div class="card">
+          <h2>
+            2. 人称范围
+            <span class="card-links">
+              <button type="button" class="link-btn" data-person-preset="daily">日常高频 (je/il/nous/ils)</button>
+              <button type="button" class="link-btn" data-person-preset="all">全部六人称</button>
+            </span>
+          </h2>
+          <p class="card-note">适用于「单空快练」与「单人称全时态」抽题；全人称模式自动展示该时态全部可用人称。</p>
+          <div id="opt-person" class="opts-wrap"></div>
+        </div>
+      </div>
+
+      <!-- 时态选择：支持法语全部 25 个时态 -->
+      <div class="card">
+        <h2>3. 法语时态范围（全语式 25 项）</h2>
+        <div id="tense-presets-bar" class="preset-chips"></div>
+        <div id="opt-tenses-by-mood" class="mood-groups"></div>
+      </div>
+
+      <!-- 多角度词库属性筛选 -->
+      <div class="card">
+        <h2>4. 多维词库属性筛选（等级 · 难度 · 组别 · 语法特征 · 关键词）</h2>
+        <div class="filter-subblock">
+          <h3>学习等级（CEFR）
+            <span class="card-links">
+              <button type="button" class="link-btn" data-quick-level="all">全选 A1–C1</button>
+              <button type="button" class="link-btn" data-quick-level="beginner">初级 (A1–A2)</button>
+              <button type="button" class="link-btn" data-quick-level="intermediate">中高级 (B1–B2)</button>
+              <button type="button" class="link-btn" data-quick-level="advanced">高阶 (B2–C1)</button>
+            </span>
+          </h3>
+          <div id="opt-level" class="opts-wrap"></div>
+        </div>
+
+        <div class="filter-subblock">
+          <h3>变位难度</h3>
+          <div id="opt-difficulty" class="opts-wrap"></div>
+        </div>
+
+        <div class="filter-subblock">
+          <h3>传统动词组别（Groupe）</h3>
+          <div id="opt-group" class="opts-wrap"></div>
+        </div>
+
+        <div class="filter-subblock">
+          <h3>助动词与语法特征</h3>
+          <div id="opt-trait" class="opts-wrap"></div>
+        </div>
+
+        <div class="filter-subblock">
+          <h3>关键词过滤（法语词形 / 中文释义）</h3>
+          <div class="search-inline">
+            <input type="search" id="opt-search-query" placeholder="例如：venir / 拿 / 驾驶 / 规则…（留空表示不限）">
+            <button type="button" id="clear-search-query-btn" class="btn btn-sm">清空关键词</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 变位模型筛选 -->
+      <div class="card">
+        <div class="section-head">
+          <h2>5. 按变位模型筛选（共 48 个模型）</h2>
+          <div class="card-links">
+            <input type="search" id="pattern-filter-input" class="mini-search" placeholder="搜索变位模型…">
+            <button type="button" class="link-btn" data-pattern-act="all">全选</button>
+            <button type="button" class="link-btn" data-pattern-act="invert">反选</button>
+            <button type="button" class="link-btn" data-pattern-act="none">全不选</button>
+          </div>
+        </div>
+        <div id="opt-pattern" class="cards-check-grid"></div>
+      </div>
+
+      <!-- 动词家族筛选 -->
+      <div class="card">
+        <div class="section-head">
+          <h2>6. 按动词家族筛选（共 93 个词根/语义家族）</h2>
+          <div class="card-links">
+            <input type="search" id="family-filter-input" class="mini-search" placeholder="搜索家族或成员动词…">
+            <button type="button" class="link-btn" data-family-act="all_visible">全选当前可见</button>
+            <button type="button" class="link-btn" data-family-act="multi_only">仅选多成员派生家族</button>
+            <button type="button" class="link-btn" data-family-act="all">全选全部</button>
+            <button type="button" class="link-btn" data-family-act="none">全不选</button>
+          </div>
+        </div>
+        <p class="card-note">列表自动匹配上方已勾选的变位模型；每个家族展示核心词及其派生词成员。</p>
+        <div id="opt-family" class="cards-check-grid family-grid"></div>
+      </div>
+    </section>
+
+    <!-- ==================== 3. 词库与变位词典视图 ==================== -->
+    <section id="view-lexicon" class="view">
+      <div class="card">
+        <div class="lexicon-toolbar">
+          <input type="search" id="dict-search" placeholder="搜索 385 个动词（支持法语不定式、中文释义、英文释义、家族名）…">
+          <select id="dict-level-filter">
+            <option value="">全部等级 (A1–C1)</option>
+            <option value="A1">A1</option>
+            <option value="A2">A2</option>
+            <option value="B1">B1</option>
+            <option value="B2">B2</option>
+            <option value="C1">C1</option>
+          </select>
+          <select id="dict-pattern-filter">
+            <option value="">全部变位模型</option>
+          </select>
+        </div>
+        <div id="dict-count" class="card-note"></div>
+      </div>
+
+      <div class="lexicon-split">
+        <div class="card lexicon-list-pane" id="dict-verb-list"></div>
+        <div class="card lexicon-detail-pane" id="dict-verb-detail">
+          <p class="muted-text">请从左侧选择一个动词查看其变位模型规律、所属家族及完整 25 时态变位表。</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 4. 学习统计视图 ==================== -->
+    <section id="view-stats" class="view">
+      <div class="card">
+        <div class="section-head">
+          <h2>学习总览</h2>
+          <button type="button" id="reset-stats-btn" class="btn danger btn-sm">清空全部统计</button>
+        </div>
+        <div id="stats-overview" class="stats-kpi-grid"></div>
+      </div>
+
+      <div class="settings-grid">
+        <div class="card">
+          <h2>各时态正确率分布</h2>
+          <div id="stats-tenses"></div>
+        </div>
+        <div class="card">
+          <h2>高频错题与词干诊断</h2>
+          <div id="stats-errors"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>变位模型掌握度与动词家族覆盖</h2>
+        <div class="table-scroll">
+          <table id="stats-patterns-table" class="data-table"></table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="data/conjugation_db.js"></script>
+  <script src="data/lexicon_db.js"></script>
+  <script src="js/conjugator.js"></script>
+  <script src="js/store.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
