@@ -13,8 +13,11 @@
 |-|-|
 | `source/verbs-fr.xml` | 原始数据：7011 个动词 → 变位模板 + 英文释义 |
 | `source/conjugations-fr.xml` | 原始数据：146 个变位模板，含各时态词尾 |
-| `verbs-fr.csv` | 由 `verbs-fr.xml` 转换的动词列表（UTF-8） |
+| `source/pedagogical_supplement.json` | 全量教学补充源数据：中文常用释义、清洗后英文释义、Collins 词频段（0–5）及代词式属性 |
+| `verbs-fr.csv` | 由 `verbs-fr.xml` 转换的原始动词列表（UTF-8） |
 | `templates-fr.csv` | 各模板下的动词数量和示例动词，按数量降序排列 |
+| `verbs-fr-metadata.csv` | **全量教学元数据表（7,012 个基础动词）**：含中文释义、CEFR A1–C2 等级、51 个变位模型、词根家族、助动词与代词式/无人称标记（离线构建，未接入前端） |
+| `lexicon_full.json` | **结构化全量词汇元数据库（7,036 个词条，含独立代词式词条）**：与前端 `lexicon_db` 结构兼容，可通过 `python tools/build_full_metadata.py` 重新生成 |
 
 ## 字段
 
